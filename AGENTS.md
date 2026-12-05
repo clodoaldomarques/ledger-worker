@@ -15,11 +15,14 @@
 
 ## Config and Make
 - `config.New()` is a `sync.Once` singleton; `With...` options mutate the shared instance, so a test that changes config leaks it into later tests in the same package.
-- `.env` is gitignored and there is no example file; `make run` does `export $(cat .env | xargs)`. Set `AWS_ADDRESS`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `BALANCE_QUEUE`, `LEDGER_EVENTS_API_URL` (optional: `APP_PORT` default 5002, `BALANCE_QUEUE_DLQ`, `OTEL_*`).
+- `.env` is gitignored; copy `.env.example` to `.env`. `make run` does `export $(cat .env | xargs)` and Compose loads it via `env_file`. Set `APP_PORT` (5002), `AWS_ADDRESS`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `BALANCE_QUEUE`, `BALANCE_QUEUE_DLQ`, `LEDGER_EVENTS_API_URL`, `OTEL_*`.
 - `make build`/`make push` need `version=` (e.g. `make build version=0.1.0`); without it tags become `:` and `:latest`.
 
 ## Local infra and mocks
-- `make up` = docker compose + Terraform. LocalStack is published on `localhost:4566` (matches `.env`), but Terraform and the `make terraform` readiness wait target minikube `192.168.67.2:30002`, while `make send-event` still hardcodes the older `192.168.49.2:30002`. Update all three together.
-- mockserver (`:1080`) now defines `POST /v1/ledger/events` → 201 besides `GET /v1/ledger/config/...`; the remaining local blocker is the stale endpoint hardcoded in `make send-event`.
+- Docker standalone: `make up` / `make docker-up` = `docker compose up -d --build`, starting the infra **and** `ledger-worker` (image `clodoaldomarques/ledger-worker:local`). `make down` / `make docker-down` = `docker compose down -v`.
+- `scripts/docker/localstack/init.sh` creates `balance-sqs-queue` and `balance-sqs-dlq-queue` (redrive `maxReceiveCount=10`) through LocalStack's `ready.d` hook, so Docker mode does not need Terraform. Compose loads `.env` and overrides AWS/OTel/queue URLs to container names; `LEDGER_EVENTS_API_URL` points at `http://mockserver:1080`.
+- Kubernetes: `make apply` still runs Terraform + `kubectl apply -f scripts/k8s/`. The ConfigMap `ledger-worker-env` mirrors `.env` and is consumed with `envFrom`; `LEDGER_EVENTS_API_URL` defaults to `http://mockserver:1080` for unit deployment (change it to `http://ledger-events:5001` to use the real service).
+- `make send-event` uses `LOCALSTACK_ENDPOINT` (default `http://localhost:4566`) when the host `aws` CLI exists, and falls back to `docker compose exec localstack awslocal` otherwise.
+- mockserver (`:1080`) defines `POST /v1/ledger/events` → 201 besides `GET /v1/ledger/config/...`. The same expectations are mirrored in `infra-local/minikube/mockserver/configmap.yaml` for Kubernetes.
 - Regenerate mocks with `go generate ./internal/core/ledger/...` using `mockgen` v0.6.x from `go.uber.org/mock`; the generated file imports `go.uber.org/mock/gomock`. The legacy `github.com/golang/mock` dependency was removed.
 - `buildLedgerEvent` validates `ProcessingCode` and amount `Description` and parses values via `json.Number` + `decimal.NewFromString`; malformed messages return `ErrInvalidMessage` instead of panicking.

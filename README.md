@@ -310,7 +310,7 @@ Current infrastructure includes:
 - `balance-sqs-queue`
 - `balance-sqs-dlq-queue`
 
-The project uses the HashiCorp AWS provider configured to work with LocalStack. The provider endpoints and the `make terraform` readiness check currently target the minikube node address `192.168.67.2:30002`, while Docker Compose publishes LocalStack on `localhost:4566`. See the note in [Start the local infrastructure](#start-the-local-infrastructure).
+The project uses the HashiCorp AWS provider configured to work with LocalStack for the Kubernetes flow. The provider endpoints and the `make terraform` readiness check target the minikube node address `192.168.67.2:30002`; Docker mode does not use Terraform and provisions queues through LocalStack's `ready.d` init script.
 
 ### Kubernetes
 
@@ -318,7 +318,7 @@ The project includes Kubernetes manifests for:
 
 - Deployment
 - Service (`LoadBalancer`, port `5002`, node port `31002`)
-- ConfigMap (currently empty)
+- ConfigMap `ledger-worker-env` with the non-secret environment
 
 The worker deployment is configured with:
 
@@ -344,20 +344,20 @@ The deployment pulls `clodoaldomarques/ledger-worker:latest` with `imagePullPoli
 
 ### Configuration
 
-`.env` is gitignored and the repository has no example file. `make run` loads it with `export $(cat .env | xargs)`. A local setup can start from:
+`.env` is gitignored; copie `.env.example` para `.env`. `make run` loads it with `export $(cat .env | xargs)` and Docker Compose o carrega via `env_file`. A local setup can start from:
 
 ```bash
+APP_PORT=5002
 AWS_ADDRESS="http://localhost:4566"
 AWS_REGION="us-east-1"
 AWS_ACCESS_KEY_ID="test"
 AWS_SECRET_ACCESS_KEY="test"
 BALANCE_QUEUE="http://localhost:4566/000000000000/balance-sqs-queue"
+BALANCE_QUEUE_DLQ="http://localhost:4566/000000000000/balance-sqs-dlq-queue"
 LEDGER_EVENTS_API_URL="http://localhost:1080"
 OTEL_EXPORTER_OTLP_ENDPOINT="localhost:4317"
-OTEL_SERVICE_NAME="ledger-events"
+OTEL_SERVICE_NAME="ledger-worker"
 ```
-
-Optional variables: `APP_PORT` (default `5002`) and `BALANCE_QUEUE_DLQ` (default empty).
 
 See `AGENTS.md` for a compact summary of verification commands and known local-infra gotchas.
 
@@ -371,12 +371,22 @@ cd ledger-worker
 ### Start the local infrastructure
 
 ```bash
-make up
+make up          # docker compose up -d --build (infra + ledger-worker)
+make docker-logs service=ledger-worker
+make down        # docker compose down -v
 ```
 
-This starts the Docker Compose development environment and provisions the required Terraform resources.
+Docker mode é unitário: o Compose sobe LocalStack, MockServer, OTel, Zipkin, Prometheus, Redis, Stackport e o próprio worker. `scripts/docker/localstack/init.sh` cria `balance-sqs-queue` e `balance-sqs-dlq-queue` (redrive `maxReceiveCount=10`) sem depender de Terraform. O worker publica no MockServer (`LEDGER_EVENTS_API_URL=http://mockserver:1080`), que simula o Ledger Events.
 
-> **Endpoint mismatch:** the local setup currently mixes two AWS endpoints. Docker Compose and `.env` use `localhost:4566`; Terraform and the `make terraform` readiness wait target the minikube NodePort `192.168.67.2:30002`; `make send-event` still hardcodes the old `192.168.49.2:30002`. Align these before relying on an end-to-end local run.
+Para rodar o worker no host, suba apenas as dependências e use `make run`:
+
+```bash
+docker compose up -d localstack mockserver otel-collector zipkin prometheus redis stackport
+make run
+make send-event   # usa LOCALSTACK_ENDPOINT ou o awslocal do container quando não há aws CLI
+```
+
+Kubernetes continua usando Terraform + `make apply`. Os manifests leem `ledger-worker-env` via `envFrom`; para chamar o Ledger Events real no cluster, troque `LEDGER_EVENTS_API_URL` para `http://ledger-events:5001`.
 
 ### Run the application
 

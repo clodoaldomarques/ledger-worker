@@ -1,12 +1,18 @@
 worker = ledger-worker
 repository = clodoaldomarques
 
-up:
-	docker compose up -d
-	$(MAKE) terraform
+docker-up:
+	docker compose up -d --build
 
-down: 
+docker-down:
 	docker compose down -v
+
+docker-logs:
+	docker compose logs -f $(service)
+
+up: docker-up
+
+down: docker-down
 
 run:
 	export $$(cat .env | xargs) && go run cmd/main.go
@@ -46,11 +52,20 @@ destroy:
 
 reload: destroy apply
 
+LOCALSTACK_ENDPOINT ?= http://localhost:4566
+
 send-event:
 	@echo "📤 Enviando evento para a fila 'balance-sqs-queue'..."
-	aws --endpoint-url=http://192.168.49.2:30002 sqs send-message \
-		--queue-url http://192.168.49.2:30002/000000000000/balance-sqs-queue \
-		--message-body file://scripts/docker/localstack/event.json
+	@if command -v aws >/dev/null 2>&1; then \
+		aws --endpoint-url=$(LOCALSTACK_ENDPOINT) sqs send-message \
+			--queue-url $(LOCALSTACK_ENDPOINT)/000000000000/balance-sqs-queue \
+			--message-body file://scripts/docker/localstack/event.json; \
+	else \
+		echo "aws CLI não encontrado; usando o awslocal do container localstack"; \
+		docker compose exec -T localstack awslocal sqs send-message \
+			--queue-url http://localhost:4566/000000000000/balance-sqs-queue \
+			--message-body file:///etc/localstack/init/ready.d/event.json; \
+	fi
 	@echo "✅ Mensagem enviada!"
 
 

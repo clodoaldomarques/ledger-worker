@@ -22,32 +22,11 @@ spec:
         - name: ledger-worker
           image: clodoaldomarques/ledger-worker:latest
           imagePullPolicy: "Always"
-          env:
-            # Variáveis para LocalStack (AWS)
-            - name: AWS_ADDRESS
-              value: "http://localstack:4566"
-            - name: AWS_ACCESS_KEY_ID
-              valueFrom:
-                secretKeyRef:
-                  name: aws-credentials
-                  key: AWS_ACCESS_KEY_ID 
-            - name: AWS_SECRET_ACCESS_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: aws-credentials
-                  key: AWS_SECRET_ACCESS_KEY 
-            - name: AWS_REGION
-              value: "us-east-1"
-            - name: BALANCE_QUEUE
-              value: http://localstack:4566/000000000000/balance-sqs-queue
-            - name: BALANCE_QUEUE_DLQ
-              value: http://localstack:4566/000000000000/balance-sqs-dlq-queue              
-            - name: LEDGER_EVENTS_API_URL
-              value: http://ledger-events:5001
-            - name: OTEL_EXPORTER_OTLP_ENDPOINT
-              value: "otel:4317"
-            - name: OTEL_SERVICE_NAME
-              value: "ledger-worker"             
+          envFrom:
+            - configMapRef:
+                name: ledger-worker-env
+            - secretRef:
+                name: aws-credentials
           ports:
             - name: ledger-worker
               containerPort: 5002
