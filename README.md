@@ -317,7 +317,7 @@ The project uses the HashiCorp AWS provider configured to work with LocalStack f
 The project includes Kubernetes manifests for:
 
 - Deployment
-- Service (`LoadBalancer`, port `5002`, node port `31002`)
+- Service (`ClusterIP`, port `5002`; the worker consumes SQS and does not receive HTTP business traffic)
 - ConfigMap `ledger-worker-env` with the non-secret environment
 
 The worker deployment is configured with:
