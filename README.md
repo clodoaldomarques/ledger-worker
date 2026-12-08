@@ -303,14 +303,7 @@ The worker communicates with LocalStack through a configurable AWS endpoint.
 
 ### Terraform
 
-Terraform is used to provision the SQS queues used by the application.
-
-Current infrastructure includes:
-
-- `balance-sqs-queue`
-- `balance-sqs-dlq-queue`
-
-The project uses the HashiCorp AWS provider configured to work with LocalStack for the Kubernetes flow. The provider endpoints and the `make terraform` readiness check target the minikube node address `192.168.67.2:30002`; Docker mode does not use Terraform and provisions queues through LocalStack's `ready.d` init script.
+The reference Terraform defines the SQS queues used by the application (`balance-sqs-queue`, `balance-sqs-dlq-queue`). In the lab, `infra-local` creates them through `make provision`; Docker mode uses LocalStack's `ready.d` init script. The Terraform provider still targets `192.168.67.2:30002` and is not part of the lab lifecycle.
 
 ### Kubernetes
 
@@ -386,7 +379,7 @@ make run
 make send-event   # usa LOCALSTACK_ENDPOINT ou o awslocal do container quando não há aws CLI
 ```
 
-Kubernetes continua usando Terraform + `make apply`. Os manifests leem `ledger-worker-env` via `envFrom`; para chamar o Ledger Events real no cluster, troque `LEDGER_EVENTS_API_URL` para `http://ledger-events:5001`.
+No cluster, `make apply` apenas aplica os manifests; as filas são criadas pelo `infra-local` (`make provision`/`make up`). Os manifests leem `ledger-worker-env` via `envFrom`; para chamar o Ledger Events real no cluster, troque `LEDGER_EVENTS_API_URL` para `http://ledger-events:5001`.
 
 ### Run the application
 
@@ -438,7 +431,7 @@ Pass `version=`; without it the image tags become empty and `:latest`.
 make apply
 ```
 
-This also runs Terraform, and assumes the `aws-credentials` secret and the published `clodoaldomarques/ledger-worker:latest` image exist.
+This assumes the `aws-credentials` secret and the published `clodoaldomarques/ledger-worker:latest` image exist. The queues come from `infra-local`'s `make provision`.
 
 ### Remove the Kubernetes deployment
 
@@ -446,7 +439,7 @@ This also runs Terraform, and assumes the `aws-credentials` secret and the publi
 make destroy
 ```
 
-This deletes the Kubernetes resources and destroys the Terraform-managed queues.
+This deletes only the Kubernetes resources; the lab queues are owned by `infra-local`.
 
 ## Sending a Test Event
 
