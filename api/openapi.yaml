@@ -1,0 +1,45 @@
+openapi: 3.1.0
+info:
+  title: Ledger Worker (health)
+  version: 1.0.0-as-is
+  summary: Probes HTTP do consumidor SQS de eventos contábeis.
+  description: >-
+    O ledger-worker não expõe API de negócio: consome eventos do SQS e chama o
+    Ledger Events. Este contrato cobre apenas as rotas de health usadas pelos
+    probes do Kubernetes e pelo docker-compose. A rota não passa pelo Kong.
+  contact:
+    name: Clodoaldo Marques
+    url: https://github.com/clodoaldomarques/ledger-worker
+servers:
+  - url: http://localhost:5002
+    description: Serviço direto (make run / docker-compose)
+tags:
+  - name: health
+    description: Verificações de disponibilidade
+paths:
+  /health/live:
+    get:
+      tags:
+        - health
+      operationId: liveness
+      summary: Verifica se o processo está ativo
+      description: Não consulta dependências externas.
+      security: []
+      responses:
+        '200':
+          description: Processo ativo, sem corpo
+  /health/ready:
+    get:
+      tags:
+        - health
+      operationId: readiness
+      summary: Verifica as dependências do worker
+      description: >-
+        Executa o health checker injetado (MySQL e SQS) com timeout de 500 ms.
+        Não retorna corpo.
+      security: []
+      responses:
+        '200':
+          description: Dependências disponíveis
+        '503':
+          description: Dependência indisponível ou timeout

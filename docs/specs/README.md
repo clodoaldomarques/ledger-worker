@@ -24,6 +24,7 @@ A verificação local inclui `go test ./...`, `go build ./...`, `go vet ./...` e
 | [002](002-api-de-health/) | API de health (liveness/readiness) | Implementado |
 | [003](003-configuracao-e-infraestrutura/) | Configuração, infraestrutura local e deploy | Implementado, com divergências de endpoint |
 | [005](005-hexagonal-adapters/) | Migração para arquitetura hexagonal (bundle local com os IDs da família) | Implementada |
+| [api/openapi.yaml](../../api/openapi.yaml) | Contrato HTTP de health (`/health/live`, `/health/ready`) | Implementado |
 
 A spec 005 foi a única prescritiva: descreveu o estado desejado e foi concluída na branch `005-hexagonal-adapters`. A topologia adotada (`core` + `adapters` + portas) está resumida em [`platform.md`](platform.md).
 
