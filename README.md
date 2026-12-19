@@ -322,7 +322,7 @@ The worker deployment is configured with:
 - OpenTelemetry endpoint
 - Service name
 
-The deployment pulls `clodoaldomarques/ledger-worker:latest` with `imagePullPolicy: Always`, so publish that tag before applying the manifests.
+The deployment pulls `clodoaldomarques/ledger-worker:latest` with `imagePullPolicy: Always`, so the `latest` image must be published (GitHub Actions publishes it on `main`) before applying the manifests.
 
 ## Local Development
 
@@ -419,11 +419,7 @@ Tests are hermetic: they use `httptest` and mocks, so no Docker or LocalStack is
 
 ### Build the Docker image
 
-```bash
-make build version=0.1.0
-```
-
-Pass `version=`; without it the image tags become empty and `:latest`.
+The container image is built and published to Docker Hub by GitHub Actions (`.github/workflows/ci.yml`): `v*` tags publish `<version>` and `main` publishes `latest`.
 
 ### Deploy to Kubernetes
 

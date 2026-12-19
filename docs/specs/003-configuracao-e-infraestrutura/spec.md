@@ -62,7 +62,7 @@ O healthcheck do coletor OTLP escuta em `13133`. O pipeline de traces usa `batch
 
 ## Imagem Docker
 
-`make build version=<tag>` usa `scripts/docker/worker/Dockerfile`: build em `golang:1.27.1-alpine`, `CGO_ENABLED=0`, binário em `/ledger-worker`, runtime `alpine:3.20` com certificados e timezone, `EXPOSE 5002`. O alvo também cria a tag `:latest`; `make push` envia ambas. Sem `version=`, as tags ficam vazias e `:latest`.
+O GitHub Actions usa `scripts/docker/worker/Dockerfile` para construir e publicar a imagem no Docker Hub: build em `golang:1.27.1-alpine`, `CGO_ENABLED=0`, binário em `/ledger-worker`, runtime `alpine:3.20` com certificados e timezone, `EXPOSE 5002`; tags `v*` publicam `<version>` e `main` publica `latest`.
 
 ## Expectativas do mockserver
 
@@ -85,15 +85,15 @@ O healthcheck do coletor OTLP escuta em `13133`. O pipeline de traces usa `batch
 
 ### US3 — Publicar e deployar
 
-**Given** `version=` informado e registry acessível  
-**When** `make publish` e `make apply` são executados  
-**Then** as imagens são publicadas e os manifests são aplicados.
+**Given** uma tag `v*` e registry acessível  
+**When** o workflow do GitHub Actions é executado e `make apply` é rodado  
+**Then** a imagem é publicada e os manifests são aplicados.
 
 ## Requisitos funcionais
 
 - **RF-01** Centralizar variáveis de ambiente em `config.New()` com singleton.
 - **RF-02** Fornecer `make up`, `down`, `restart`, `logs`, `run`, `terraform`, `apply`, `destroy`, `reload` e `send-event`.
-- **RF-03** Fornecer `make build`, `push` e `publish` com tag explícita.
+- **RF-03** Fornecer workflow de GitHub Actions para build e publish da imagem com tag explícita.
 - **RF-04** Fornecer `make test`, `bench`, `bench-count`, `bench-one`, `bench-baseline`, `bench-compare` e `bench-parallel`.
 - **RF-05** Fornecer `make profile-cpu`, `profile-mem`, `profile-mem-inuse`, `profile-goroutine`, `profile-trace` e `profile-clean`.
 - **RF-06** Provisionar LocalStack, mockserver, OTLP, Zipkin e Prometheus via Compose.
@@ -104,7 +104,7 @@ O healthcheck do coletor OTLP escuta em `13133`. O pipeline de traces usa `batch
 
 - `go test ./...` passa sem Docker, LocalStack ou rede.
 - `make bench-one name=BenchmarkCreateEvent_Success` executa um único benchmark.
-- `make build version=0.1.0` gera as tags `0.1.0` e `latest`.
+- O workflow do GitHub Actions gera e publica as tags `0.1.0` e `latest`.
 - `make apply` aplica os três manifests em `scripts/k8s/`.
 
 ## Divergências e limitações conhecidas

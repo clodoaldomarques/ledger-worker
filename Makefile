@@ -1,6 +1,3 @@
-worker = ledger-worker
-repository = clodoaldomarques
-
 docker-up:
 	docker compose up -d --build
 
@@ -16,19 +13,6 @@ down: docker-down
 
 run:
 	export $$(cat .env | xargs) && go run cmd/main.go
-
-build:
-	docker build -t $(repository)/$(worker):$(version) -f scripts/docker/worker/Dockerfile .
-	docker tag $(repository)/$(worker):$(version) $(repository)/$(worker):latest
-
-push:
-	docker push $(repository)/$(worker):$(version)
-	docker push $(repository)/$(worker):latest
-
-publish: build push
-
-version:
-	docker images | grep $(worker)
 
 restart: down up
 

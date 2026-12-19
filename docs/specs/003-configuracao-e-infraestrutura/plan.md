@@ -31,9 +31,6 @@ make run       → export .env → go run cmd/main.go
 make test      → go test ./... -coverprofile cover.out → go tool cover -html
 make bench*    → go test -bench=. -run=^$ ./...
 make profile-* → pprof / go tool trace
-make build     → docker build -t <repo>/ledger-worker:<version> + tag :latest
-make push      → docker push <version> + :latest
-make publish   → build + push
 make apply     → terraform → kubectl apply -f scripts/k8s/
 make destroy   → kubectl delete -f scripts/k8s/ → terraform destroy
 make reload    → destroy + apply
@@ -56,7 +53,7 @@ Qualquer mudança de endpoint precisa atualizar as linhas aplicáveis dessa tabe
 ## Verificação
 
 - Testes: `go test ./...` (herméticos, sem serviços).
-- Build: `make build version=0.1.0`.
+- Build: workflow do GitHub Actions (`.github/workflows/ci.yml`).
 - Ambiente local: `make up`, depois `docker compose logs localstack mockserver`.
 - Infra: `terraform -chdir=scripts/terraform plan` após ajustar os endpoints.
 - Deploy: `make apply` com `kubectl` configurado e secret `aws-credentials` presente.

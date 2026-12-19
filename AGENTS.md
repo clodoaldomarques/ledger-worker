@@ -16,7 +16,7 @@
 ## Config and Make
 - `config.New()` is a `sync.Once` singleton; `With...` options mutate the shared instance, so a test that changes config leaks it into later tests in the same package.
 - `.env` is gitignored; copy `.env.example` to `.env`. `make run` does `export $(cat .env | xargs)` and Compose loads it via `env_file`. Set `APP_PORT` (5002), `AWS_ADDRESS`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `BALANCE_QUEUE`, `BALANCE_QUEUE_DLQ`, `LEDGER_EVENTS_API_URL`, `OTEL_*`.
-- `make build`/`make push` need `version=` (e.g. `make build version=0.1.0`); without it tags become `:` and `:latest`.
+- Image build/publish is done by GitHub Actions (`.github/workflows/ci.yml`); the Makefile no longer has `build`/`push`/`publish`/`version` targets.
 
 ## Local infra and mocks
 - Docker standalone: `make up` / `make docker-up` = `docker compose up -d --build`, starting the infra **and** `ledger-worker` (image `clodoaldomarques/ledger-worker:local`). `make down` / `make docker-down` = `docker compose down -v`.
