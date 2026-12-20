@@ -1,7 +1,7 @@
 # Spec 003 — Configuração, infraestrutura local e deploy
 
-**Status:** Implementado (reverse-engineered), com divergências de endpoint documentadas  
-**Fonte:** `config/config.go`, `.env`, `Makefile`, `docker-compose.yaml`, `scripts/terraform/*`, `scripts/k8s/*`, `scripts/docker/*`  
+**Status:** Implementado (reverse-engineered), com divergências de endpoint documentadas
+**Fonte:** `config/config.go`, `.env`, `Makefile`, `docker-compose.yaml`, `scripts/terraform/*`, `scripts/k8s/*`, `scripts/docker/*`
 **Commit de referência:** `5794727`
 
 ## Visão geral
@@ -72,21 +72,21 @@ O GitHub Actions usa `scripts/docker/worker/Dockerfile` para construir e publica
 
 ### US1 — Subir o ambiente local
 
-**Given** Docker, Compose e Terraform instalados e o endereço `192.168.67.2:30002` alcançável  
-**When** `make up` é executado  
+**Given** Docker, Compose e Terraform instalados e o endereço `192.168.67.2:30002` alcançável
+**When** `make up` é executado
 **Then** os serviços sobem e as duas filas são provisionadas.
 
 ### US2 — Enviar evento de teste
 
-**Given** o ambiente local no ar  
-**When** `make send-event` é executado  
-**Then** o corpo de `scripts/docker/localstack/event.json` é publicado via AWS CLI em `balance-sqs-queue`.  
+**Given** o ambiente local no ar
+**When** `make send-event` é executado
+**Then** o corpo de `scripts/docker/localstack/event.json` é publicado via AWS CLI em `balances-sns-topic`; o SNS entrega o envelope `Notification` em `balance-sqs-queue`.
 **And** o processamento ponta a ponta ainda depende do alinhamento dos endpoints do LocalStack.
 
 ### US3 — Publicar e deployar
 
-**Given** uma tag `v*` e registry acessível  
-**When** o workflow do GitHub Actions é executado e `make apply` é rodado  
+**Given** uma tag `v*` e registry acessível
+**When** o workflow do GitHub Actions é executado e `make apply` é rodado
 **Then** a imagem é publicada e os manifests são aplicados.
 
 ## Requisitos funcionais
@@ -104,7 +104,7 @@ O GitHub Actions usa `scripts/docker/worker/Dockerfile` para construir e publica
 
 - `go test ./...` passa sem Docker, LocalStack ou rede.
 - `make bench-one name=BenchmarkCreateEvent_Success` executa um único benchmark.
-- O workflow do GitHub Actions gera e publica as tags `0.1.0` e `latest`.
+- O workflow do GitHub Actions gera e publica as tags da release (`v1.0.0` → `1.0.0`) e `latest`.
 - `make apply` aplica os três manifests em `scripts/k8s/`.
 
 ## Divergências e limitações conhecidas

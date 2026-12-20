@@ -2,6 +2,7 @@ package sqs
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -12,18 +13,29 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestBuildLedgerEvent(t *testing.T) {
-	body := `{
-		"org_id": "TN-1",
+const processEntryEvent = `{
+	"event_id": "evt-1",
+	"event_type": "process_entry",
+	"event_data": {
 		"account_id": 100,
-		"program": {"id": 200},
+		"org_id": "TN-1",
 		"correlation_id": "cid-1",
 		"processing_code": "101",
-		"amount": [{"description": "principal", "value": 12345678901234567890.123456789}],
-		"tax": [{"type": "IOF", "value": 6.25}]
-	}`
+		"program_id": 200,
+		"impacts": [
+			{"balance": "available", "operation": "DEBIT", "amount": 12345678901234567890.123456789},
+			{"balance": "savings", "operation": "CREDIT", "amount": 6.25}
+		],
+		"limits": {},
+		"balances": {},
+		"version": 1,
+		"created_at": "2026-12-19T12:00:00Z"
+	},
+	"event_date": "2026-12-19T12:00:00Z"
+}`
 
-	e, err := buildLedgerEvent(&coresqs.Message{MessageID: "msg-1", Body: body})
+func TestBuildLedgerEvent(t *testing.T) {
+	e, err := buildLedgerEvent(&coresqs.Message{MessageID: "msg-1", Body: snsEnvelopeBody(processEntryEvent)})
 	require.NoError(t, err)
 
 	assert.Equal(t, "cid-1", e.Cid)
@@ -32,8 +44,25 @@ func TestBuildLedgerEvent(t *testing.T) {
 	assert.Equal(t, int64(200), e.ProgramID)
 	assert.Equal(t, "101", e.ProcessingCode)
 	assert.Equal(t, "regular", e.Producer)
-	assert.Equal(t, "12345678901234567890.123456789", e.Amounts["principal"].String())
-	assert.Equal(t, "6.25", e.Fees["IOF"].String())
+	assert.Equal(t, "-12345678901234567890.123456789", e.Amounts["available"].String())
+	assert.Equal(t, "6.25", e.Amounts["savings"].String())
+	assert.NotNil(t, e.Fees)
+	assert.Empty(t, e.Fees)
+}
+
+func TestBuildLedgerEventRejectsDirectEventEnvelope(t *testing.T) {
+	_, err := buildLedgerEvent(&coresqs.Message{MessageID: "msg-1", Body: processEntryEvent})
+	require.ErrorIs(t, err, ErrInvalidMessage)
+}
+
+func TestBuildLedgerEventIgnoresNonProcessEntryEvents(t *testing.T) {
+	for _, eventType := range []string{"create_account", "update_account"} {
+		t.Run(eventType, func(t *testing.T) {
+			body := snsEnvelopeBody(`{"event_id":"evt-1","event_type":"` + eventType + `","event_data":{}}`)
+			_, err := buildLedgerEvent(&coresqs.Message{MessageID: "msg-1", Body: body})
+			require.ErrorIs(t, err, ErrIgnoredEvent)
+		})
+	}
 }
 
 func TestBuildLedgerEventInvalid(t *testing.T) {
@@ -41,28 +70,47 @@ func TestBuildLedgerEventInvalid(t *testing.T) {
 		name string
 		body string
 	}{
-		{name: "invalid json", body: `{"processing_code":`},
-		{name: "missing processing code", body: `{"correlation_id": "cid-1"}`},
-		{name: "empty processing code", body: `{"processing_code": "  "}`},
+		{name: "invalid json", body: `{"event_type":`},
+		{name: "missing sns type", body: `{"Message":"{}"}`},
+		{name: "wrong sns type", body: `{"Type":"SubscriptionConfirmation","Message":"{}"}`},
+		{name: "missing sns message", body: `{"Type":"Notification"}`},
+		{name: "missing event type", body: snsEnvelopeBody(`{"event_data":{}}`)},
+		{name: "missing event data", body: snsEnvelopeBody(`{"event_type":"process_entry"}`)},
 		{
-			name: "missing amount description",
-			body: `{"processing_code": "101", "amount": [{"value": 1}]}`,
+			name: "missing correlation id",
+			body: snsEnvelopeBody(`{"event_type":"process_entry","event_data":{"processing_code":"101","program_id":200,"impacts":[{"balance":"available","operation":"CREDIT","amount":1}]}}`),
 		},
 		{
-			name: "empty amount description",
-			body: `{"processing_code": "101", "amount": [{"description": "", "value": 1}]}`,
+			name: "missing processing code",
+			body: snsEnvelopeBody(`{"event_type":"process_entry","event_data":{"correlation_id":"cid-1","program_id":200,"impacts":[{"balance":"available","operation":"CREDIT","amount":1}]}}`),
 		},
 		{
-			name: "missing amount value",
-			body: `{"processing_code": "101", "amount": [{"description": "principal"}]}`,
+			name: "empty processing code",
+			body: snsEnvelopeBody(`{"event_type":"process_entry","event_data":{"correlation_id":"cid-1","processing_code":"  ","program_id":200,"impacts":[{"balance":"available","operation":"CREDIT","amount":1}]}}`),
 		},
 		{
-			name: "invalid amount value",
-			body: `{"processing_code": "101", "amount": [{"description": "principal", "value": "abc"}]}`,
+			name: "missing program id",
+			body: snsEnvelopeBody(`{"event_type":"process_entry","event_data":{"correlation_id":"cid-1","processing_code":"101","impacts":[{"balance":"available","operation":"CREDIT","amount":1}]}}`),
 		},
 		{
-			name: "invalid tax value",
-			body: `{"processing_code": "101", "tax": [{"type": "IOF", "value": "abc"}]}`,
+			name: "missing impacts",
+			body: snsEnvelopeBody(`{"event_type":"process_entry","event_data":{"correlation_id":"cid-1","processing_code":"101","program_id":200}}`),
+		},
+		{
+			name: "missing impact balance",
+			body: snsEnvelopeBody(`{"event_type":"process_entry","event_data":{"correlation_id":"cid-1","processing_code":"101","program_id":200,"impacts":[{"operation":"CREDIT","amount":1}]}}`),
+		},
+		{
+			name: "invalid operation",
+			body: snsEnvelopeBody(`{"event_type":"process_entry","event_data":{"correlation_id":"cid-1","processing_code":"101","program_id":200,"impacts":[{"balance":"available","operation":"HOLD","amount":1}]}}`),
+		},
+		{
+			name: "missing impact amount",
+			body: snsEnvelopeBody(`{"event_type":"process_entry","event_data":{"correlation_id":"cid-1","processing_code":"101","program_id":200,"impacts":[{"balance":"available","operation":"CREDIT"}]}}`),
+		},
+		{
+			name: "invalid impact amount",
+			body: snsEnvelopeBody(`{"event_type":"process_entry","event_data":{"correlation_id":"cid-1","processing_code":"101","program_id":200,"impacts":[{"balance":"available","operation":"CREDIT","amount":"abc"}]}}`),
 		},
 	}
 
@@ -73,6 +121,11 @@ func TestBuildLedgerEventInvalid(t *testing.T) {
 			assert.ErrorIs(t, err, ErrInvalidMessage)
 		})
 	}
+}
+
+func snsEnvelopeBody(message string) string {
+	b, _ := json.Marshal(message)
+	return `{"Type":"Notification","MessageId":"sns-1","TopicArn":"arn:aws:sns:us-east-1:000000000000:balances-sns-topic","Message":` + string(b) + `}`
 }
 
 type fakeProcessEventUseCase struct {
@@ -90,26 +143,29 @@ func (f *fakeProcessEventUseCase) CreateEvent(_ context.Context, e domain.Event)
 }
 
 func TestConsumerHandleUsesProcessEventUseCase(t *testing.T) {
-	body := `{
-		"org_id": "TN-1",
-		"account_id": 100,
-		"program": {"id": 200},
-		"correlation_id": "cid-1",
-		"processing_code": "101",
-		"amount": [{"description": "principal", "value": 10.5}],
-		"tax": [{"type": "IOF", "value": 1.25}]
-	}`
-
 	useCase := &fakeProcessEventUseCase{}
 	con := NewConsumer(nil, useCase, nil)
 
-	err := con.Handle(context.Background(), &coresqs.Message{MessageID: "msg-1", Body: body})
+	err := con.Handle(context.Background(), &coresqs.Message{MessageID: "msg-1", Body: snsEnvelopeBody(processEntryEvent)})
 	require.NoError(t, err)
 	require.Equal(t, 1, useCase.calls)
 	assert.Equal(t, "cid-1", useCase.event.Cid)
 	assert.Equal(t, "101", useCase.event.ProcessingCode)
-	assert.Equal(t, "10.5", useCase.event.Amounts["principal"].String())
-	assert.Equal(t, "1.25", useCase.event.Fees["IOF"].String())
+	assert.Equal(t, int64(200), useCase.event.ProgramID)
+	assert.Equal(t, "-12345678901234567890.123456789", useCase.event.Amounts["available"].String())
+	assert.Equal(t, "6.25", useCase.event.Amounts["savings"].String())
+}
+
+func TestConsumerHandleAcknowledgesIgnoredEvent(t *testing.T) {
+	useCase := &fakeProcessEventUseCase{}
+	con := NewConsumer(nil, useCase, nil)
+
+	err := con.Handle(context.Background(), &coresqs.Message{
+		MessageID: "msg-1",
+		Body:      snsEnvelopeBody(`{"event_id":"evt-1","event_type":"create_account","event_data":{}}`),
+	})
+	require.NoError(t, err)
+	assert.Zero(t, useCase.calls)
 }
 
 func TestConsumerHandleDoesNotCallUseCaseForInvalidMessage(t *testing.T) {
@@ -125,7 +181,7 @@ func TestConsumerHandlePropagatesUseCaseError(t *testing.T) {
 	useCase := &fakeProcessEventUseCase{err: errors.New("publish failed")}
 	con := NewConsumer(nil, useCase, nil)
 
-	err := con.Handle(context.Background(), &coresqs.Message{MessageID: "msg-1", Body: `{"processing_code": "101"}`})
+	err := con.Handle(context.Background(), &coresqs.Message{MessageID: "msg-1", Body: snsEnvelopeBody(processEntryEvent)})
 	require.EqualError(t, err, "publish failed")
 	assert.Equal(t, 1, useCase.calls)
 }

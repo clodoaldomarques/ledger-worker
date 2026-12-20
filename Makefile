@@ -38,20 +38,21 @@ destroy:
 reload: destroy apply
 
 LOCALSTACK_ENDPOINT ?= http://localhost:4566
+TOPIC_ARN ?= arn:aws:sns:us-east-1:000000000000:balances-sns-topic
 
 send-event:
-	@echo "📤 Enviando evento para a fila 'balance-sqs-queue'..."
+	@echo "📤 Publicando evento 'process_entry' no tópico balances-sns-topic..."
 	@if command -v aws >/dev/null 2>&1; then \
-		aws --endpoint-url=$(LOCALSTACK_ENDPOINT) sqs send-message \
-			--queue-url $(LOCALSTACK_ENDPOINT)/000000000000/balance-sqs-queue \
-			--message-body file://scripts/docker/localstack/event.json; \
+		aws --endpoint-url=$(LOCALSTACK_ENDPOINT) sns publish \
+			--topic-arn $(TOPIC_ARN) \
+			--message file://scripts/docker/localstack/event.json; \
 	else \
 		echo "aws CLI não encontrado; usando o awslocal do container localstack"; \
-		docker compose exec -T localstack awslocal sqs send-message \
-			--queue-url http://localhost:4566/000000000000/balance-sqs-queue \
-			--message-body file:///etc/localstack/init/ready.d/event.json; \
+		docker compose exec -T localstack awslocal sns publish \
+			--topic-arn $(TOPIC_ARN) \
+			--message file:///etc/localstack/init/ready.d/event.json; \
 	fi
-	@echo "✅ Mensagem enviada!"
+	@echo "✅ Evento publicado!"
 
 
 # =============================================================================

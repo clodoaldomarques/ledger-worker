@@ -34,7 +34,7 @@ make profile-* → pprof / go tool trace
 make apply     → terraform → kubectl apply -f scripts/k8s/
 make destroy   → kubectl delete -f scripts/k8s/ → terraform destroy
 make reload    → destroy + apply
-make send-event → aws sqs send-message em 192.168.49.2:30002
+make send-event → aws sns publish em balances-sns-topic
 ```
 
 ## Endpoints do LocalStack por origem

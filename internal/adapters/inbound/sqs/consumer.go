@@ -3,6 +3,7 @@ package sqs
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -65,6 +66,17 @@ func (con *Consumer) Handle(ctx context.Context, msg *coresqs.Message) error {
 
 	e, err := buildLedgerEvent(msg)
 	if err != nil {
+		if errors.Is(err, ErrIgnoredEvent) {
+			span.AddEvent("event ignored", map[string]any{
+				"MessageID": msg.MessageID,
+				"reason":    err.Error(),
+			})
+			logger.Info(ctx, "event ignored", logger.Fields{
+				"MessageID": msg.MessageID,
+				"reason":    err.Error(),
+			})
+			return nil
+		}
 		span.AddEvent(err.Error(), map[string]any{
 			"MessageID": msg.MessageID,
 			"Body":      msg.Body,
@@ -95,70 +107,102 @@ func (con *Consumer) Handle(ctx context.Context, msg *coresqs.Message) error {
 }
 
 func buildLedgerEvent(msg *coresqs.Message) (domain.Event, error) {
-	var t TransactionCreated
-	if err := json.Unmarshal([]byte(msg.Body), &t); err != nil {
+	body, err := unwrapSNS(msg.Body)
+	if err != nil {
+		return domain.Event{}, fmt.Errorf("%w: %v", ErrInvalidMessage, err)
+	}
+
+	var envelope EventEnvelope
+	if err := json.Unmarshal(body, &envelope); err != nil {
 		return domain.Event{}, fmt.Errorf("%w: invalid JSON: %v", ErrInvalidMessage, err)
 	}
 
-	if t.ProcessingCode == nil || strings.TrimSpace(*t.ProcessingCode) == "" {
-		return domain.Event{}, fmt.Errorf("%w: processing_code is required", ErrInvalidMessage)
+	if strings.TrimSpace(envelope.EventType) == "" {
+		return domain.Event{}, fmt.Errorf("%w: event_type is required", ErrInvalidMessage)
+	}
+	if envelope.EventType != "process_entry" {
+		return domain.Event{}, fmt.Errorf("%w: event_type %q does not generate ledger entries", ErrIgnoredEvent, envelope.EventType)
+	}
+	if len(envelope.EventData) == 0 {
+		return domain.Event{}, fmt.Errorf("%w: event_data is required", ErrInvalidMessage)
 	}
 
-	amounts, err := buildAmounts(t.Amount)
-	if err != nil {
-		return domain.Event{}, err
+	var payload ProcessEntryEvent
+	if err := json.Unmarshal(envelope.EventData, &payload); err != nil {
+		return domain.Event{}, fmt.Errorf("%w: invalid event_data: %v", ErrInvalidMessage, err)
 	}
-	fees, err := buildFees(t.Tax)
+
+	return buildProcessEntryEvent(payload)
+}
+
+func unwrapSNS(body string) ([]byte, error) {
+	var sns snsEnvelope
+	if err := json.Unmarshal([]byte(body), &sns); err != nil {
+		return nil, fmt.Errorf("invalid SNS envelope: %v", err)
+	}
+	if sns.Type != "Notification" {
+		return nil, fmt.Errorf("invalid SNS envelope: type must be Notification")
+	}
+	if strings.TrimSpace(sns.Message) == "" {
+		return nil, fmt.Errorf("invalid SNS envelope: message is required")
+	}
+	return []byte(sns.Message), nil
+}
+
+func buildProcessEntryEvent(p ProcessEntryEvent) (domain.Event, error) {
+	if strings.TrimSpace(p.CorrelationID) == "" {
+		return domain.Event{}, fmt.Errorf("%w: correlation_id is required", ErrInvalidMessage)
+	}
+	if strings.TrimSpace(p.ProcessingCode) == "" {
+		return domain.Event{}, fmt.Errorf("%w: processing_code is required", ErrInvalidMessage)
+	}
+	if p.ProgramID <= 0 {
+		return domain.Event{}, fmt.Errorf("%w: program_id must be greater than zero", ErrInvalidMessage)
+	}
+
+	amounts, err := buildAmountsFromImpacts(p.Impacts)
 	if err != nil {
 		return domain.Event{}, err
 	}
 
 	return domain.Event{
 		Producer:       "regular",
-		OrgID:          t.OrgID,
-		AccountID:      t.AccountID,
-		ProgramID:      t.Program.ID,
-		Cid:            t.CorrelationID,
-		ProcessingCode: *t.ProcessingCode,
+		OrgID:          p.OrgID,
+		AccountID:      p.AccountID,
+		ProgramID:      p.ProgramID,
+		Cid:            p.CorrelationID,
+		ProcessingCode: p.ProcessingCode,
 		Amounts:        amounts,
-		Fees:           fees,
+		Fees:           map[string]decimal.Decimal{},
 	}, nil
 }
 
-func buildAmounts(amount []Amount) (map[string]decimal.Decimal, error) {
-	values := make(map[string]decimal.Decimal, len(amount))
-	for i, a := range amount {
-		if a.Description == nil || strings.TrimSpace(*a.Description) == "" {
-			return nil, fmt.Errorf("%w: amount[%d].description is required", ErrInvalidMessage, i)
-		}
-		v, err := parseDecimal(a.Value, fmt.Sprintf("amount[%d].value", i))
-		if err != nil {
-			return nil, err
-		}
-		values[*a.Description] = v
+func buildAmountsFromImpacts(impacts []ImpactEvent) (map[string]decimal.Decimal, error) {
+	if len(impacts) == 0 {
+		return nil, fmt.Errorf("%w: impacts is required", ErrInvalidMessage)
 	}
-	return values, nil
-}
 
-func buildFees(tax []Tax) (map[string]decimal.Decimal, error) {
-	values := make(map[string]decimal.Decimal, len(tax))
-	for i, t := range tax {
-		v, err := parseDecimal(t.Value, fmt.Sprintf("tax[%d].value", i))
-		if err != nil {
-			return nil, err
+	amounts := make(map[string]decimal.Decimal, len(impacts))
+	for i, impact := range impacts {
+		balance := strings.TrimSpace(impact.Balance)
+		if balance == "" {
+			return nil, fmt.Errorf("%w: impacts[%d].balance is required", ErrInvalidMessage, i)
 		}
-		values[t.Type] = v
-	}
-	return values, nil
-}
+		if impact.Amount == nil {
+			return nil, fmt.Errorf("%w: impacts[%d].amount is required", ErrInvalidMessage, i)
+		}
 
-func parseDecimal(v json.Number, field string) (decimal.Decimal, error) {
-	if v == "" {
-		return decimal.Decimal{}, fmt.Errorf("%w: %s is required", ErrInvalidMessage, field)
+		value := *impact.Amount
+		switch strings.ToUpper(strings.TrimSpace(impact.Operation)) {
+		case "CREDIT":
+			// Crédito aumenta o saldo; o valor permanece positivo.
+		case "DEBIT":
+			value = value.Neg()
+		default:
+			return nil, fmt.Errorf("%w: impacts[%d].operation must be CREDIT or DEBIT", ErrInvalidMessage, i)
+		}
+
+		amounts[balance] = amounts[balance].Add(value)
 	}
-	d, err := decimal.NewFromString(v.String())
-	if err != nil {
-		return decimal.Decimal{}, fmt.Errorf("%w: invalid %s: %v", ErrInvalidMessage, field, err)
-	}
-	return d, nil
+	return amounts, nil
 }

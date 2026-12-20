@@ -1,7 +1,7 @@
 # Spec 001 — Processamento de eventos SQS → Ledger Events API
 
-**Status:** Implementado (reverse-engineered)  
-**Fonte:** `cmd/main.go`, `internal/adapters/inbound/sqs/*`, `internal/core/ledger/{application,domain,ports}/*`, `internal/adapters/outbound/ledger-api/*`, `core-sdk v0.8.8`  
+**Status:** Implementado (reverse-engineered)
+**Fonte:** `cmd/main.go`, `internal/adapters/inbound/sqs/*`, `internal/core/ledger/{application,domain,ports}/*`, `internal/adapters/outbound/ledger-api/*`, `core-sdk v0.8.8`
 **Commit de referência:** `5794727` (spec original); comportamento atual atualizado após correções
 
 ## Visão geral
@@ -14,56 +14,63 @@ O consumidor do `core-sdk` usa 5 workers concorrentes, long polling de 20 s, vis
 
 ### US1 — Processar uma transação válida
 
-**Given** uma mensagem SQS com `processing_code`, `amount[].description` e valores decimais válidos  
-**When** `sqs.Consumer.Handle` recebe a mensagem  
-**Then** um `ledger.Event` é construído e `Service.CreateEvent` delega ao `LedgerEventPublisher`  
+**Given** uma mensagem SQS com envelope SNS (`Notification`) contendo o envelope de evento `process_entry`, com `correlation_id`, `processing_code`, `program_id` e `impacts` válidos
+**When** `sqs.Consumer.Handle` recebe a mensagem
+**Then** um `ledger.Event` é construído e `Service.CreateEvent` delega ao `LedgerEventPublisher`
 **And** se a API responder `201`, o core-sdk deleta a mensagem da fila e o handler retorna `nil`.
 
 ### US2 — Rejeitar mensagem inválida antes de chamar a API
 
-**Given** o corpo não é JSON, falta `processing_code` ou falta `amount[].description`  
-**When** `buildLedgerEvent` falha  
-**Then** o erro é `ErrInvalidMessage`, registrado no span `Message::Handler`, e o handler retorna erro  
+**Given** o corpo não é JSON, falta `event_type`, `correlation_id`, `processing_code` ou `program_id`, ou há impacto inválido
+**When** `buildLedgerEvent` falha
+**Then** o erro é `ErrInvalidMessage`, registrado no span `Message::Handler`, e o handler retorna erro
 **And** nenhuma requisição HTTP é feita; a mensagem permanece na fila para nova tentativa.
+
+### US2b — Ignorar eventos que não geram lançamento
+
+**Given** um evento `create_account` ou `update_account`
+**When** `sqs.Consumer.Handle` recebe a mensagem
+**Then** `buildLedgerEvent` retorna `ErrIgnoredEvent`, o handler registra log/span e retorna `nil`
+**And** a mensagem é deletada da fila sem chamar a API downstream.
 
 ### US3 — Propagar falha da API downstream
 
-**Given** a API responde status `4xx` diferente de `429`  
-**When** `LedgerEventsApi.CreateEvent` executa  
-**Then** retorna erro no formato `api error: status <n>, body: <corpo>` sem retry  
+**Given** a API responde status `4xx` diferente de `429`
+**When** `LedgerEventsApi.CreateEvent` executa
+**Then** retorna erro no formato `api error: status <n>, body: <corpo>` sem retry
 **And** o span é marcado com erro, log estruturado é emitido e a mensagem não é deletada.
 
 ### US4 — Retentar falhas transitórias
 
-**Given** a API responde `429`/`5xx` ou ocorre erro de rede  
-**When** a chamada falha nas duas primeiras tentativas  
-**Then** a terceira tentativa é feita após backoff exponencial com jitter (base 100 ms, teto 1 s)  
+**Given** a API responde `429`/`5xx` ou ocorre erro de rede
+**When** a chamada falha nas duas primeiras tentativas
+**Then** a terceira tentativa é feita após backoff exponencial com jitter (base 100 ms, teto 1 s)
 **And** se ainda falhar, o erro final volta ao handler e a mensagem permanece na fila.
 
 ### US5 — Falha rápida com circuit breaker
 
-**Given** mais de cinco execuções consecutivas do breaker falharam  
-**When** outra mensagem chega dentro dos 15 segundos seguintes  
+**Given** mais de cinco execuções consecutivas do breaker falharam
+**When** outra mensagem chega dentro dos 15 segundos seguintes
 **Then** o circuito está `OPEN` e `Execute` retorna `gobreaker.ErrOpenState` sem abrir HTTP.
 
 ### US6 — Idempotência no redelivery
 
-**Given** a SQS entrega a mesma mensagem mais de uma vez  
-**When** o worker envia o evento  
-**Then** o header `Idempotency-Key` contém o `correlation_id` (o mesmo valor de `x-cid`)  
+**Given** a SQS entrega a mesma mensagem mais de uma vez
+**When** o worker envia o evento
+**Then** o header `Idempotency-Key` contém o `correlation_id` (o mesmo valor de `x-cid`)
 **And** a API downstream é responsável por deduplicar por essa chave; o worker não mantém estado local.
 
 ### US7 — Encaminhar para DLQ
 
-**Given** `BALANCE_QUEUE_DLQ` configurada e `ApproximateReceiveCount >= 10`  
-**When** a mensagem é recebida  
+**Given** `BALANCE_QUEUE_DLQ` configurada e `ApproximateReceiveCount >= 10`
+**When** a mensagem é recebida
 **Then** o core-sdk envia o corpo para a DLQ e deleta a mensagem da fila original, sem executar o handler.
 
 ## Requisitos funcionais
 
 - **RF-01** Criar o consumidor SQS na raiz com `coresqs.NewConsumer(ctx, config, con.Handle)` e injetar `ProcessEventUseCase` e `LedgerEventPublisher` no adaptador.
-- **RF-02** Validar `processing_code` e `amount[].description` antes de desreferenciá-los, retornando `ErrInvalidMessage`.
-- **RF-03** Converter `TransactionCreated` em `ledger.Event` preenchendo `Cid`, `OrgID`, `ProgramID`, `AccountID`, `ProcessingCode`, `Producer`, `Amounts` e `Fees`.
+- **RF-02** Validar `correlation_id`, `processing_code`, `program_id` e `impacts` antes de usá-los, retornando `ErrInvalidMessage`.
+- **RF-03** Converter o envelope `process_entry` da balances-api em `ledger.Event` preenchendo `Cid`, `OrgID`, `ProgramID`, `AccountID`, `ProcessingCode`, `Producer`, `Amounts` e `Fees`; eventos de outros tipos retornam `ErrIgnoredEvent` e são confirmados sem chamar a API.
 - **RF-04** Enviar `EventRequest` com `processing_code`, `program_id`, `account_id`, `producer`, `amounts` e `fees`.
 - **RF-05** Definir os headers `Content-Type: application/json`, `x-cid`, `x-tenant` e `Idempotency-Key`.
 - **RF-06** Aceitar somente `201 Created` como sucesso.
@@ -75,21 +82,22 @@ O consumidor do `core-sdk` usa 5 workers concorrentes, long polling de 20 s, vis
 
 ## Entidades e contratos
 
-### Entrada — `TransactionCreated` (`internal/adapters/inbound/sqs/types.go`)
+### Entrada — evento da balances-api (`internal/adapters/inbound/sqs/types.go`)
 
-| Campo JSON | Tipo | Destino no `ledger.Event` |
+O corpo deve ser o envelope SNS (`{"Type": "Notification", "Message": "..."}`); mensagens fora desse formato retornam `ErrInvalidMessage`, inclusive o envelope de evento direto. Dentro de `Message` está o envelope do evento, com `event_id`, `event_type`, `event_data` e `event_date`; somente `event_type = "process_entry"` gera lançamento.
+
+| Campo JSON (`event_data`) | Tipo | Destino no `ledger.Event` |
 |---|---|---|
-| `correlation_id` | `string` | `Cid` |
+| `correlation_id` | `string` | `Cid` (validado antes do uso) |
 | `org_id` | `string` | `OrgID` |
-| `program.id` | `int64` | `ProgramID` |
+| `program_id` | `int64` | `ProgramID` (validado antes do uso) |
 | `account_id` | `int64` | `AccountID` |
-| `processing_code` | `*string` | `ProcessingCode` (validado antes do uso) |
-| `amount[].description` | `*string` | chave de `Amounts` (validada antes do uso) |
-| `amount[].value` | `json.Number` | valor de `Amounts` via `decimal.NewFromString` |
-| `tax[].type` | `string` | chave de `Fees` |
-| `tax[].value` | `json.Number` | valor de `Fees` via `decimal.NewFromString` |
+| `processing_code` | `string` | `ProcessingCode` (validado antes do uso) |
+| `impacts[].balance` | `string` | chave de `Amounts` |
+| `impacts[].operation` | `string` | sinal: `CREDIT` positivo, `DEBIT` negativo |
+| `impacts[].amount` | `decimal` | valor de `Amounts` |
 
-`Producer` é fixo: `"regular"`. Outros campos do payload são decodificados, mas não usados na conversão. Valores ausentes ou inválidos retornam `ErrInvalidMessage`.
+`Producer` é fixo: `"regular"`; `Fees` é enviado como mapa vazio. Impactos do mesmo saldo são somados. Valores ausentes ou inválidos retornam `ErrInvalidMessage`; outros `event_type` retornam `ErrIgnoredEvent`.
 
 ### Domínio — `ledger.Event`
 

@@ -72,13 +72,13 @@ The worker also integrates with OpenTelemetry for distributed observability.
 The main processing pipeline is:
 
 ```text
-SQS Message
+SNS Notification Envelope (SQS Message)
     │
     ▼
 Message Handler
     │
     ▼
-Deserialize Event
+Unwrap SNS Envelope / Deserialize Event
     │
     ▼
 Build Domain Event
@@ -101,7 +101,7 @@ Ledger Events API
 HTTP Response
 ```
 
-The incoming message is transformed into a domain-oriented `ledger.Event` before being sent to the downstream service.
+The consumer accepts only SQS messages carrying an SNS `Notification` envelope (`{"Type": "Notification", "Message": "..."}`). Only `process_entry` events are transformed into a domain-oriented `ledger.Event`; other event types are acknowledged and ignored.
 
 Amounts and fees are represented using decimal arithmetic to avoid relying on floating-point values for financial calculations.
 
@@ -303,7 +303,7 @@ The worker communicates with LocalStack through a configurable AWS endpoint.
 
 ### Terraform
 
-The reference Terraform defines the SQS queues used by the application (`balance-sqs-queue`, `balance-sqs-dlq-queue`). In the lab, `infra-local` creates them through `make provision`; Docker mode uses LocalStack's `ready.d` init script. The Terraform provider still targets `192.168.67.2:30002` and is not part of the lab lifecycle.
+The reference Terraform defines the SQS queues used by the application (`balance-sqs-queue`, `balance-sqs-dlq-queue`) and the `balances-sns-topic` subscription with an SNS envelope and a `process_entry` filter on the message body. In the lab, `infra-local` creates them through `make provision`; Docker mode uses LocalStack's `ready.d` init script. The Terraform provider still targets `192.168.67.2:30002` and is not part of the lab lifecycle.
 
 ### Kubernetes
 
@@ -369,7 +369,7 @@ make docker-logs service=ledger-worker
 make down        # docker compose down -v
 ```
 
-Docker mode é unitário: o Compose sobe LocalStack, MockServer, OTel, Zipkin, Prometheus, Redis, Stackport e o próprio worker. `scripts/docker/localstack/init.sh` cria `balance-sqs-queue` e `balance-sqs-dlq-queue` (redrive `maxReceiveCount=10`) sem depender de Terraform. O worker publica no MockServer (`LEDGER_EVENTS_API_URL=http://mockserver:1080`), que simula o Ledger Events.
+Docker mode é unitário: o Compose sobe LocalStack, MockServer, OTel, Zipkin, Prometheus, Redis, Stackport e o próprio worker. `scripts/docker/localstack/init.sh` cria `balance-sqs-queue`, `balance-sqs-dlq-queue` (redrive `maxReceiveCount=10`) e assina a fila em `balances-sns-topic` (envelope SNS, filtro `process_entry` no corpo) sem depender de Terraform. O worker publica no MockServer (`LEDGER_EVENTS_API_URL=http://mockserver:1080`), que simula o Ledger Events.
 
 Para rodar o worker no host, suba apenas as dependências e use `make run`:
 
@@ -439,7 +439,7 @@ This deletes only the Kubernetes resources; the lab queues are owned by `infra-l
 
 ## Sending a Test Event
 
-The project provides a Make target for sending an example event to the SQS queue:
+The project provides a Make target for publishing an example `process_entry` event to the `balances-sns-topic`; SNS wraps it in the `Notification` envelope and delivers it to `balance-sqs-queue`:
 
 ```bash
 make send-event
@@ -484,6 +484,10 @@ This project demonstrates practical implementation of:
 - Containerization
 - Kubernetes deployment
 - Local cloud simulation
+
+## Versioning
+
+This repository follows Semantic Versioning. The first public release is `v1.0.0`, which consumes `process_entry` SNS notifications from `balances-sns-topic` and maps entry impacts to Ledger Events requests. Tag pushes build and publish `clodoaldomarques/ledger-worker:<version>`, while `main` publishes `latest`. The OpenAPI contract in `api/openapi.yaml` uses the same version.
 
 ## Design Decisions
 

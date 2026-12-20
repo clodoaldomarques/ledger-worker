@@ -31,7 +31,7 @@ SQS balance-sqs-queue
   → sqs.Consumer (core-sdk, 5 workers)
   → Consumer.Handle
       → tracer.NewSpanFromContext("Message::Handler")
-      → buildLedgerEvent (valida → TransactionCreated → ledger.Event)
+      → buildLedgerEvent (valida envelope SNS → ProcessEntryEvent → ledger.Event)
       → Service.CreateEvent
           → tracer.NewSpanFromContext("Service::Handler")
           → LedgerEventsApi.CreateEvent
@@ -44,14 +44,15 @@ SQS balance-sqs-queue
 ## Transformação de dados
 
 ```text
-correlation_id ──────────────→ Cid ──────────────────→ x-cid + Idempotency-Key
-org_id ─────────────────────→ OrgID ─────────────────→ x-tenant
-program.id ─────────────────→ ProgramID ─────────────→ corpo program_id
-account_id ─────────────────→ AccountID ─────────────→ corpo account_id
-processing_code ────────────→ ProcessingCode ────────→ corpo processing_code
+SNS envelope.Message ───────→ EventEnvelope (event_id/event_type/event_data)
+event_data.correlation_id ──→ Cid ──────────────────→ x-cid + Idempotency-Key
+event_data.org_id ──────────→ OrgID ─────────────────→ x-tenant
+event_data.program_id ──────→ ProgramID ─────────────→ corpo program_id
+event_data.account_id ──────→ AccountID ─────────────→ corpo account_id
+event_data.processing_code ─→ ProcessingCode ────────→ corpo processing_code
 "regular" (constante) ──────→ Producer ──────────────→ corpo producer
-amount[].description/value → Amounts map ───────────→ corpo amounts
-tax[].type/value ───────────→ Fees map ──────────────→ corpo fees
+event_data.impacts[] ───────→ Amounts map ───────────→ corpo amounts
+"Fees vazio" ───────────────→ Fees map ──────────────→ corpo fees
 ```
 
 ## Retry e idempotência
