@@ -487,7 +487,7 @@ This project demonstrates practical implementation of:
 
 ## Versioning
 
-This repository follows Semantic Versioning. The first public release is `v1.0.0`, which consumes `process_entry` SNS notifications from `balances-sns-topic` and maps entry impacts to Ledger Events requests. Tag pushes build and publish `clodoaldomarques/ledger-worker:<version>`, while `main` publishes `latest`. The OpenAPI contract in `api/openapi.yaml` uses the same version.
+This repository follows Semantic Versioning. The first public release was `v1.0.0`, which consumes `process_entry` SNS notifications from `balances-sns-topic` and maps entry impacts to Ledger Events requests. The current release is `v1.1.0`, which identifies those requests with producer `balances` so Ledger Config can select balances-specific scripts. Tag pushes build and publish `clodoaldomarques/ledger-worker:<version>`, while `main` publishes `latest`. The OpenAPI contract in `api/openapi.yaml` uses the same version.
 
 ## Design Decisions
 

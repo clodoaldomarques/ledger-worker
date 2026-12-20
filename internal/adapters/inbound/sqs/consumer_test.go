@@ -43,7 +43,7 @@ func TestBuildLedgerEvent(t *testing.T) {
 	assert.Equal(t, int64(100), e.AccountID)
 	assert.Equal(t, int64(200), e.ProgramID)
 	assert.Equal(t, "101", e.ProcessingCode)
-	assert.Equal(t, "regular", e.Producer)
+	assert.Equal(t, "balances", e.Producer)
 	assert.Equal(t, "-12345678901234567890.123456789", e.Amounts["available"].String())
 	assert.Equal(t, "6.25", e.Amounts["savings"].String())
 	assert.NotNil(t, e.Fees)

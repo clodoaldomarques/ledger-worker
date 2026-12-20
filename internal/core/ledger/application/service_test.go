@@ -68,7 +68,7 @@ func fakeEvent() ledger.Event {
 		ProgramID:      123,
 		AccountID:      456,
 		ProcessingCode: "101",
-		Producer:       "regular",
+		Producer:       "balances",
 		Amounts: map[string]decimal.Decimal{
 			"Principal":  decimal.NewFromFloat(123.00),
 			"Secundario": decimal.NewFromFloat(456.00),

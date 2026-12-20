@@ -166,7 +166,9 @@ func buildProcessEntryEvent(p ProcessEntryEvent) (domain.Event, error) {
 	}
 
 	return domain.Event{
-		Producer:       "regular",
+		// Producer identifies the event origin so configs can pick a different
+		// calculation for the same processing_code (e.g. balances vs regular).
+		Producer:       "balances",
 		OrgID:          p.OrgID,
 		AccountID:      p.AccountID,
 		ProgramID:      p.ProgramID,

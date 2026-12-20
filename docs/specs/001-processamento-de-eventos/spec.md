@@ -97,7 +97,7 @@ O corpo deve ser o envelope SNS (`{"Type": "Notification", "Message": "..."}`); 
 | `impacts[].operation` | `string` | sinal: `CREDIT` positivo, `DEBIT` negativo |
 | `impacts[].amount` | `decimal` | valor de `Amounts` |
 
-`Producer` é fixo: `"regular"`; `Fees` é enviado como mapa vazio. Impactos do mesmo saldo são somados. Valores ausentes ou inválidos retornam `ErrInvalidMessage`; outros `event_type` retornam `ErrIgnoredEvent`.
+`Producer` é fixo: `"balances"` (origem balances-api); `Fees` é enviado como mapa vazio. Impactos do mesmo saldo são somados. Valores ausentes ou inválidos retornam `ErrInvalidMessage`; outros `event_type` retornam `ErrIgnoredEvent`.
 
 ### Domínio — `ledger.Event`
 

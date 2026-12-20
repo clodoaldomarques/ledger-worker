@@ -50,7 +50,7 @@ event_data.org_id ──────────→ OrgID ───────�
 event_data.program_id ──────→ ProgramID ─────────────→ corpo program_id
 event_data.account_id ──────→ AccountID ─────────────→ corpo account_id
 event_data.processing_code ─→ ProcessingCode ────────→ corpo processing_code
-"regular" (constante) ──────→ Producer ──────────────→ corpo producer
+"balances" (constante) ─────→ Producer ──────────────→ corpo producer
 event_data.impacts[] ───────→ Amounts map ───────────→ corpo amounts
 "Fees vazio" ───────────────→ Fees map ──────────────→ corpo fees
 ```

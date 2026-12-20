@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Ledger Worker (health)
-  version: 1.0.0
+  version: 1.1.0
   summary: Probes HTTP do consumidor SQS de eventos contábeis.
   description: >-
     O ledger-worker não expõe API de negócio: consome eventos do SQS e chama o
