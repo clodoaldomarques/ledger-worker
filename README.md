@@ -379,7 +379,7 @@ make run
 make send-event   # usa LOCALSTACK_ENDPOINT ou o awslocal do container quando não há aws CLI
 ```
 
-No cluster, `make apply` apenas aplica os manifests; as filas são criadas pelo `infra-local` (`make provision`/`make up`). Os manifests leem `ledger-worker-env` via `envFrom`; para chamar o Ledger Events real no cluster, troque `LEDGER_EVENTS_API_URL` para `http://ledger-events:5001`.
+No cluster, `make apply` apenas aplica os manifests; as filas são criadas pelo `infra-local` (`make provision`/`make up`). Os manifests leem `ledger-worker-env` via `envFrom`; `LEDGER_EVENTS_API_URL` aponta para o Ledger Events real (`http://ledger-events:5001`). O MockServer permanece apenas no modo Docker/unitário (`http://mockserver:1080`).
 
 ### Run the application
 

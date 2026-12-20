@@ -8,8 +8,6 @@ data:
   AWS_REGION: "us-east-1"
   BALANCE_QUEUE: "http://localstack:4566/000000000000/balance-sqs-queue"
   BALANCE_QUEUE_DLQ: "http://localstack:4566/000000000000/balance-sqs-dlq-queue"
-  # Em execução unitária o ledger-events é simulado pelo MockServer.
-  # Para usar o serviço real no mesmo cluster: http://ledger-events:5001
-  LEDGER_EVENTS_API_URL: "http://mockserver:1080"
+  LEDGER_EVENTS_API_URL: "http://ledger-events:5001"
   OTEL_EXPORTER_OTLP_ENDPOINT: "otel:4317"
   OTEL_SERVICE_NAME: "ledger-worker"
