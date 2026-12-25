@@ -6,7 +6,7 @@
 
 Ledger Worker is a Go-based backend service responsible for asynchronously processing ledger-related events received through Amazon SQS.
 
-The service consumes messages from an SQS queue, validates and transforms the incoming event into a domain representation, and forwards it to the Ledger Events API.
+The worker consumes messages from the SQS queue `balance-sqs-queue` (subscribed to `balances-sns-topic` with a `process_entry` filter), validates and transforms the incoming SNS notification into a domain representation, and forwards it to the Ledger Events API with producer `balances`.
 
 The project was created to explore practical patterns commonly used in distributed backend systems, including:
 
@@ -28,10 +28,17 @@ The worker follows a layered structure separating domain logic from infrastructu
 
 ```text
                          ┌──────────────────────┐
-                         │    Balance Service   │
+                         │     Balances API     │
                          └──────────┬───────────┘
                                     │
-                                    │ Event
+                                    │ Events
+                                    ▼
+                         ┌──────────────────────┐
+                         │   balances-sns-topic │
+                         └──────────┬───────────┘
+                                    │
+                        Filtered subscription (process_entry)
+                                    │
                                     ▼
                          ┌──────────────────────┐
                          │      Amazon SQS      │
@@ -331,13 +338,13 @@ The deployment pulls `clodoaldomarques/ledger-worker:latest` with `imagePullPoli
 - Go 1.26.1+ (the Docker build uses Go 1.27.1)
 - Docker
 - Docker Compose
-- Terraform
-- AWS CLI
 - Kubernetes / Minikube (optional)
+- AWS CLI (optional; `make send-event` falls back to `docker compose exec localstack awslocal`)
+- Terraform (optional, only for the reference `make terraform` target)
 
 ### Configuration
 
-`.env` is gitignored; copie `.env.example` para `.env`. `make run` loads it with `export $(cat .env | xargs)` and Docker Compose o carrega via `env_file`. A local setup can start from:
+`.env` is gitignored; copy `.env.example` to `.env`. `make run` loads it with `export $(cat .env | xargs)` and Docker Compose loads it via `env_file`. A local setup can start from:
 
 ```bash
 APP_PORT=5002
@@ -369,17 +376,17 @@ make docker-logs service=ledger-worker
 make down        # docker compose down -v
 ```
 
-Docker mode é unitário: o Compose sobe LocalStack, MockServer, OTel, Zipkin, Prometheus, Redis, Stackport e o próprio worker. `scripts/docker/localstack/init.sh` cria `balance-sqs-queue`, `balance-sqs-dlq-queue` (redrive `maxReceiveCount=10`) e assina a fila em `balances-sns-topic` (envelope SNS, filtro `process_entry` no corpo) sem depender de Terraform. O worker publica no MockServer (`LEDGER_EVENTS_API_URL=http://mockserver:1080`), que simula o Ledger Events.
+Docker mode is self-contained: Compose starts LocalStack, MockServer, OTel, Zipkin, Prometheus, Redis, Stackport and the worker itself (`clodoaldomarques/ledger-worker:local`). `scripts/docker/localstack/init.sh` creates `balance-sqs-queue`, `balance-sqs-dlq-queue` (redrive `maxReceiveCount=10`) and subscribes the queue to `balances-sns-topic` (SNS envelope, `process_entry` filter on the message body) without depending on Terraform. The worker publishes to MockServer (`LEDGER_EVENTS_API_URL=http://mockserver:1080`), which simulates Ledger Events.
 
-Para rodar o worker no host, suba apenas as dependências e use `make run`:
+To run the worker on the host, start only the dependencies and use `make run`:
 
 ```bash
 docker compose up -d localstack mockserver otel-collector zipkin prometheus redis stackport
 make run
-make send-event   # usa LOCALSTACK_ENDPOINT ou o awslocal do container quando não há aws CLI
+make send-event   # uses LOCALSTACK_ENDPOINT or awslocal inside the container when aws CLI is absent
 ```
 
-No cluster, `make apply` apenas aplica os manifests; as filas são criadas pelo `infra-local` (`make provision`/`make up`). Os manifests leem `ledger-worker-env` via `envFrom`; `LEDGER_EVENTS_API_URL` aponta para o Ledger Events real (`http://ledger-events:5001`). O MockServer permanece apenas no modo Docker/unitário (`http://mockserver:1080`).
+In the Kubernetes lab, `make apply` only applies the manifests; queues are created by `infra-local` (`make provision`/`make up`). The manifests read `ledger-worker-env` via `envFrom`; `LEDGER_EVENTS_API_URL` points to the real Ledger Events service (`http://ledger-events:5001`). MockServer remains Docker/standalone-only (`http://mockserver:1080`).
 
 ### Run the application
 
@@ -445,7 +452,7 @@ The project provides a Make target for publishing an example `process_entry` eve
 make send-event
 ```
 
-The payload comes from `scripts/docker/localstack/event.json`. The mockserver already returns `201` for `POST /v1/ledger/events`, but the target still points at `192.168.49.2:30002` (see the endpoint mismatch note above), so the endpoints must be aligned before relying on an end-to-end local run.
+The payload comes from `scripts/docker/localstack/event.json`. The target publishes the event to `balances-sns-topic` using `LOCALSTACK_ENDPOINT` (default `http://localhost:4566`) when the host `aws` CLI is available, or falls back to `docker compose exec -T localstack awslocal`. The queue delivers the SNS-wrapped `process_entry` notification to `balance-sqs-queue`; the MockServer expectation returns `201` for `POST /v1/ledger/events`, so the local Docker flow can run end-to-end.
 
 ## Technology Stack
 
@@ -529,15 +536,12 @@ The worker therefore treats message processing and downstream operations as dist
 
 Possible improvements for the project include:
 
-- Idempotency handling for message processing
+- Server-side idempotency/deduplication support in Ledger Events for redelivered messages
 - Automated integration tests using LocalStack
 - End-to-end test scenarios
-- Align LocalStack endpoints across Compose, Terraform and the Makefile
-- Improved Kubernetes deployment strategy
-- Horizontal scaling based on queue depth
-- Automated CI/CD pipeline
-- Enhanced metrics around message processing
-- Retry/backoff policies for downstream API failures
+- Improved Kubernetes deployment strategy (for example, scaling based on queue depth)
+- Enhanced metrics around message processing and DLQ depth
+- Contract tests between SNS payloads and the Ledger Worker consumer
 
 ## Project Status
 

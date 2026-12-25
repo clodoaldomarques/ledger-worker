@@ -26,9 +26,9 @@ O circuit breaker `sony/gobreaker` protege a API downstream: abre após mais de 
 
 Os testes usam `httptest` e mocks: `go test ./...` não depende de Docker, LocalStack ou rede. `make test` também abre o relatório HTML no navegador e não deve ser usado em automação.
 
-## VII. Infraestrutura declarada, mas divergente
+## VII. Infraestrutura declarada, com endpoints alinhados no lab
 
-O endpoint do LocalStack aparece em três lugares diferentes: `.env`/Docker Compose (`localhost:4566`), Terraform e `make terraform` (`192.168.67.2:30002`) e `make send-event` (`192.168.49.2:30002`). Toda mudança de endpoint deve atualizar os três.
+O Docker Compose, `.env` e `make send-event` usam `LOCALSTACK_ENDPOINT` (default `http://localhost:4566`; o `send-event` cai para o `awslocal` do container quando não há AWS CLI). A fila `balance-sqs-queue` e a DLQ são provisionadas no Docker mode por `scripts/docker/localstack/init.sh` e no lab pelo `infra-local` (`make provision`). O Terraform de referência e o alvo `make terraform` ainda usam o endereço fixo `192.168.67.2:30002`, fora do fluxo do lab.
 
 ## Governança
 

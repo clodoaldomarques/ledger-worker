@@ -5,7 +5,7 @@
 ## Topologia
 
 ```text
-cmd/main.go                         composition root (único punto de construção)
+cmd/main.go                         composition root (único ponto de construção)
 internal/core/ledger/
 ├── domain/                         Event (somente dados)
 ├── application/                    Service.ProcessEventUseCase + spans
@@ -50,6 +50,3 @@ go build ./...
 go vet ./...
 make arch-check
 ```
-
-
-"punto" is Spanish; fix to "ponto".</think:6124c78e><tool_call:6124c78e>edit<arg_key:6124c78e>path</arg_key:6124c78e><arg_value:6124c78e>/home/clodoaldo/Projects/ledger-worker/docs/specs/platform.md

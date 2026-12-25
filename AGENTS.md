@@ -5,7 +5,7 @@
 - `make arch-check` (core must not import adapters, cloud SDKs, Echo, `config` or transport packages) must pass along with `go test ./...`, `go build ./...` and `go vet ./...`.
 - Avoid bare `make test`: it also runs `go tool cover -html=cover.out`, which opens a browser. Use raw `go test` commands for automated runs.
 - Benchmarks live in `internal/core/ledger/application/bench_test.go`; `make bench-one name=BenchmarkCreateEvent_Success` runs a single one. `make profile-*` targets open pprof/trace UIs.
-- There are no CI, lint, or pre-commit configs; the Makefile is the only task runner.
+- There is no linter or formatter config; CI (`.github/workflows/ci.yml`) runs build, vet, tests and `arch-check`, then builds and publishes `clodoaldomarques/ledger-worker` to Docker Hub (`latest` on `main`, exact version on `v*` tags). Locally use `gofmt -l .` and `go vet ./...`. The Makefile is the only task runner.
 
 ## Wiring
 - `cmd/main.go` is the only composition root: it builds config, `LedgerEventsApi`, `application.Service`, the core-sdk SQS client, the SQS adapter and the Echo server, then injects them. SIGINT/SIGTERM triggers a 25s graceful shutdown (`s.Shutdown`, `con.Close`, `otel.Shutdown`).
