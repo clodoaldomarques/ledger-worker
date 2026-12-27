@@ -2,6 +2,7 @@ package ledgerapi
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -17,6 +18,11 @@ func TestLedgerEventsApi_CreateEvent(t *testing.T) {
 		assert.Equal(t, "application/json", r.Header.Get("Content-Type"))
 		assert.NotEmpty(t, r.Header.Get("x-cid"))
 		assert.NotEmpty(t, r.Header.Get("x-tenant"))
+
+		var body map[string]any
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+		assert.IsType(t, "", body["account_id"])
+		assert.Equal(t, "00000000-0000-4000-8000-000000000001", body["account_id"])
 
 		w.Header().Set("Content-Type", "application/json")
 
@@ -69,7 +75,7 @@ func fakeEvent(e bool) domain.Event {
 		Cid:            cid,
 		OrgID:          "TN-Teste",
 		ProgramID:      123,
-		AccountID:      456,
+		AccountID:      "00000000-0000-4000-8000-000000000001",
 		ProcessingCode: "b-612",
 		Amounts: map[string]decimal.Decimal{
 			"principal": decimal.NewFromFloat(2.99),

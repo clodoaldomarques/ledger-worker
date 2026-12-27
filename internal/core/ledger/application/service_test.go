@@ -66,7 +66,7 @@ func fakeEvent() ledger.Event {
 		Cid:            "cid-123-456-789",
 		OrgID:          "TN-abc-def-ghi-jkl",
 		ProgramID:      123,
-		AccountID:      456,
+		AccountID:      "00000000-0000-4000-8000-000000000001",
 		ProcessingCode: "101",
 		Producer:       "balances",
 		Amounts: map[string]decimal.Decimal{

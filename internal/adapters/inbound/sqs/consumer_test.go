@@ -17,7 +17,7 @@ const processEntryEvent = `{
 	"event_id": "evt-1",
 	"event_type": "process_entry",
 	"event_data": {
-		"account_id": 100,
+		"account_id": "00000000-0000-4000-8000-000000000001",
 		"org_id": "TN-1",
 		"correlation_id": "cid-1",
 		"processing_code": "101",
@@ -40,7 +40,7 @@ func TestBuildLedgerEvent(t *testing.T) {
 
 	assert.Equal(t, "cid-1", e.Cid)
 	assert.Equal(t, "TN-1", e.OrgID)
-	assert.Equal(t, int64(100), e.AccountID)
+	assert.Equal(t, "00000000-0000-4000-8000-000000000001", e.AccountID)
 	assert.Equal(t, int64(200), e.ProgramID)
 	assert.Equal(t, "101", e.ProcessingCode)
 	assert.Equal(t, "balances", e.Producer)
@@ -76,6 +76,22 @@ func TestBuildLedgerEventInvalid(t *testing.T) {
 		{name: "missing sns message", body: `{"Type":"Notification"}`},
 		{name: "missing event type", body: snsEnvelopeBody(`{"event_data":{}}`)},
 		{name: "missing event data", body: snsEnvelopeBody(`{"event_type":"process_entry"}`)},
+		{
+			name: "missing account id",
+			body: snsEnvelopeBody(`{"event_type":"process_entry","event_data":{"correlation_id":"cid-1","processing_code":"101","program_id":200,"impacts":[{"balance":"available","operation":"CREDIT","amount":1}]}}`),
+		},
+		{
+			name: "numeric account id",
+			body: snsEnvelopeBody(`{"event_type":"process_entry","event_data":{"account_id":100,"correlation_id":"cid-1","processing_code":"101","program_id":200,"impacts":[{"balance":"available","operation":"CREDIT","amount":1}]}}`),
+		},
+		{
+			name: "nil account id",
+			body: snsEnvelopeBody(`{"event_type":"process_entry","event_data":{"account_id":"00000000-0000-0000-0000-000000000000","correlation_id":"cid-1","processing_code":"101","program_id":200,"impacts":[{"balance":"available","operation":"CREDIT","amount":1}]}}`),
+		},
+		{
+			name: "malformed account id",
+			body: snsEnvelopeBody(`{"event_type":"process_entry","event_data":{"account_id":"abc","correlation_id":"cid-1","processing_code":"101","program_id":200,"impacts":[{"balance":"available","operation":"CREDIT","amount":1}]}}`),
+		},
 		{
 			name: "missing correlation id",
 			body: snsEnvelopeBody(`{"event_type":"process_entry","event_data":{"processing_code":"101","program_id":200,"impacts":[{"balance":"available","operation":"CREDIT","amount":1}]}}`),

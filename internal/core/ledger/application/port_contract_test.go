@@ -58,3 +58,33 @@ func TestService_CreateEventWithFakePublisher(t *testing.T) {
 		})
 	}
 }
+
+func TestServiceCreateEventRejectsInvalidAccountIDWithoutCallingPublisher(t *testing.T) {
+	cases := map[string]string{
+		"missing":   "",
+		"numeric":   "123",
+		"nil uuid":  "00000000-0000-0000-0000-000000000000",
+		"malformed": "not-a-uuid",
+	}
+	for name, accountID := range cases {
+		t.Run(name, func(t *testing.T) {
+			publisher := &fakePublisher{}
+			svc := New(publisher)
+			event := fakeEvent()
+			event.AccountID = accountID
+			err := svc.CreateEvent(context.Background(), event)
+			require.ErrorIs(t, err, domain.ErrInvalidAccountID)
+			assert.Empty(t, publisher.events)
+		})
+	}
+}
+
+func TestServiceCreateEventNormalizesAccountID(t *testing.T) {
+	publisher := &fakePublisher{}
+	svc := New(publisher)
+	event := fakeEvent()
+	event.AccountID = "6F1C3A52-9D1E-4F0B-8A5C-2B7E4C1D9F30"
+	require.NoError(t, svc.CreateEvent(context.Background(), event))
+	require.Len(t, publisher.events, 1)
+	assert.Equal(t, "6f1c3a52-9d1e-4f0b-8a5c-2b7e4c1d9f30", publisher.events[0].AccountID)
+}

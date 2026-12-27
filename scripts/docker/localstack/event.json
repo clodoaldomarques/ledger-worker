@@ -2,7 +2,7 @@
   "event_id": "3bd713ad-4ffd-93d5-9eaa-2c52f59582e0",
   "event_type": "process_entry",
   "event_data": {
-    "account_id": 100000,
+    "account_id": "00000000-0000-4000-8000-000000000001",
     "org_id": "TN-77add76c-e395-446b-b306-1a0f9cb99a31",
     "correlation_id": "3bd713ad-4ffd-93d5-9eaa-2c52f59582e0",
     "processing_code": "201",
