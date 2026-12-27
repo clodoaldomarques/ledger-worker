@@ -108,7 +108,7 @@ Ledger Events API
 HTTP Response
 ```
 
-The consumer accepts only SQS messages carrying an SNS `Notification` envelope (`{"Type": "Notification", "Message": "..."}`). Only `process_entry` events are transformed into a domain-oriented `ledger.Event`; other event types are acknowledged and ignored.
+The consumer accepts only SQS messages carrying an SNS `Notification` envelope (`{"Type": "Notification", "Message": "..."}`). Only `process_entry` events are transformed into a domain-oriented `ledger.Event`; other event types are acknowledged and ignored. `account_id` is a canonical UUID string (`8-4-4-4-12`, case-insensitive on input, normalized to lowercase) and is sent to `POST /v1/ledger/events` as a string; invalid, nil, numeric, or missing values are treated as invalid messages without calling `ledger-events`. The local example event uses `00000000-0000-4000-8000-000000000001`; the service version remains `v1.1.0`.
 
 Amounts and fees are represented using decimal arithmetic to avoid relying on floating-point values for financial calculations.
 
@@ -121,7 +121,7 @@ type Event struct {
     Cid            string
     OrgID          string
     ProgramID      int64
-    AccountID      int64
+    AccountID      string
     ProcessingCode string
     Producer       string
     Amounts        map[string]decimal.Decimal

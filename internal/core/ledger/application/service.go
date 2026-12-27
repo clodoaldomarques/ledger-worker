@@ -31,6 +31,12 @@ func (s Service) CreateEvent(ctx context.Context, e ledger.Event) error {
 
 	defer span.End()
 
+	accountID, err := ledger.ParseAccountID(e.AccountID)
+	if err != nil {
+		return err
+	}
+	e.AccountID = accountID
+
 	if err := s.api.CreateEvent(ctx, e); err != nil {
 		span.AddEvent(err.Error(), map[string]any{
 			"Cid":            e.Cid,

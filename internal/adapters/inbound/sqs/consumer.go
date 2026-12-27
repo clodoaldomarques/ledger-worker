@@ -156,6 +156,10 @@ func buildProcessEntryEvent(p ProcessEntryEvent) (domain.Event, error) {
 	if strings.TrimSpace(p.ProcessingCode) == "" {
 		return domain.Event{}, fmt.Errorf("%w: processing_code is required", ErrInvalidMessage)
 	}
+	accountID, err := domain.ParseAccountID(p.AccountID)
+	if err != nil {
+		return domain.Event{}, fmt.Errorf("%w: account_id must be a valid UUID", ErrInvalidMessage)
+	}
 	if p.ProgramID <= 0 {
 		return domain.Event{}, fmt.Errorf("%w: program_id must be greater than zero", ErrInvalidMessage)
 	}
@@ -170,7 +174,7 @@ func buildProcessEntryEvent(p ProcessEntryEvent) (domain.Event, error) {
 		// calculation for the same processing_code (e.g. balances vs regular).
 		Producer:       "balances",
 		OrgID:          p.OrgID,
-		AccountID:      p.AccountID,
+		AccountID:      accountID,
 		ProgramID:      p.ProgramID,
 		Cid:            p.CorrelationID,
 		ProcessingCode: p.ProcessingCode,

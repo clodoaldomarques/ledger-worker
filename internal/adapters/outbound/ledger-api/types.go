@@ -8,7 +8,7 @@ import (
 type EventRequest struct {
 	ProcessingCode string                     `json:"processing_code"`
 	ProgramID      int64                      `json:"program_id"`
-	AccountID      int64                      `json:"account_id"`
+	AccountID      string                     `json:"account_id"`
 	Producer       string                     `json:"producer"`
 	Amounts        map[string]decimal.Decimal `json:"amounts"`
 	Fees           map[string]decimal.Decimal `json:"fees"`

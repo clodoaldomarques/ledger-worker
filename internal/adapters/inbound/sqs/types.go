@@ -24,7 +24,7 @@ type EventEnvelope struct {
 
 // ProcessEntryEvent é o event_data de um evento process_entry.
 type ProcessEntryEvent struct {
-	AccountID      int64         `json:"account_id"`
+	AccountID      string        `json:"account_id"`
 	OrgID          string        `json:"org_id"`
 	CorrelationID  string        `json:"correlation_id"`
 	ProcessingCode string        `json:"processing_code"`
